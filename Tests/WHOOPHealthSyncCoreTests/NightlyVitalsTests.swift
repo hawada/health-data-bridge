@@ -46,6 +46,23 @@ final class NightlyVitalsTests: XCTestCase {
                        record(id: 3, state: "pending"), record(id: 4, nap: true)]
         XCTAssertTrue(WhoopNightlyVitalsAdapter.readings(fromCyclesJSON: ["records": records]).isEmpty)
     }
+    func testSkipReasonsNameTheCheckThatDroppedEachNight() {
+        var unlinked = record(id: 5)
+        unlinked["recovery"] = ["activity_id": "sleep-other", "state": "complete"]
+        var noRecovery = record(id: 6)
+        noRecovery["recovery"] = nil
+        let reasons = WhoopNightlyVitalsAdapter.skipReasons(fromCyclesJSON: ["records": [
+            record(id: 1), record(id: 2, recoveryFields: [:], sleepFields: [:]), record(id: 3, state: "pending"),
+            record(id: 4, nap: true), unlinked, noRecovery
+        ]])
+        XCTAssertEqual(reasons.count, 5)
+        XCTAssertTrue(reasons[0].hasPrefix("ciclo 2 ") && reasons[0].contains("sin valores plausibles"))
+        XCTAssertTrue(reasons[1].hasPrefix("ciclo 3 ") && reasons[1].hasSuffix("recovery state=pending"))
+        XCTAssertTrue(reasons[2].hasPrefix("ciclo 4 ") && reasons[2].contains("sleep-4(nap=true)"))
+        XCTAssertTrue(reasons[3].hasPrefix("ciclo 5 ") && reasons[3].contains("activity_id=sleep-other"))
+        XCTAssertTrue(reasons[4].hasPrefix("ciclo 6 ") && reasons[4].hasSuffix("sin recovery"))
+        XCTAssertFalse(reasons.joined().contains("95.66"))
+    }
     func testFieldNamesListsNamesOnly() {
         XCTAssertEqual(WhoopNightlyVitalsAdapter.fieldNames(fromCyclesJSON: ["records": [record(sleepFields: ["score": ["x": 1]])]]),
                        ["activity_id", "during", "is_nap", "score", "score.x", "spo2_percentage", "state", "user_id"])

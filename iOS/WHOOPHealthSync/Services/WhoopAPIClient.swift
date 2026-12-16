@@ -17,6 +17,8 @@ struct SkinTemperatureFetch {
 struct NightlyVitalsFetch {
     var readings: [NightlyVitalReading]
     var fieldNames: [String]
+    /// Why each cycle without a reading was dropped (see `WhoopNightlyVitalsAdapter.skipReasons`).
+    var skipReasons: [String] = []
 }
 
 final class WhoopAPIClient {
@@ -98,7 +100,8 @@ final class WhoopAPIClient {
             "id": userID, "startTime": Self.isoString(start), "endTime": Self.isoString(end), "limit": "50"
         ])
         return NightlyVitalsFetch(readings: WhoopNightlyVitalsAdapter.readings(fromCyclesJSON: json),
-                                  fieldNames: WhoopNightlyVitalsAdapter.fieldNames(fromCyclesJSON: json))
+                                  fieldNames: WhoopNightlyVitalsAdapter.fieldNames(fromCyclesJSON: json),
+                                  skipReasons: WhoopNightlyVitalsAdapter.skipReasons(fromCyclesJSON: json))
     }
 
     func fetchCurrentUser() async throws -> WhoopUser {
