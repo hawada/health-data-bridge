@@ -17,6 +17,14 @@ final class SkinTemperatureTests: XCTestCase {
                                                          date: try XCTUnwrap(WhoopDateCodec.date(from: "2026-08-15T07:00:00Z")))])
         XCTAssertEqual(readings.first?.syncIdentifier, "whoop-skin-temp:42")
     }
+    func testReadsCyclesWithoutIntegerIDs() {
+        var stringID = record(id: 6)
+        stringID["cycle"] = ["id": "c-6", "user_id": 123]
+        var noID = record(id: 7)
+        noID["cycle"] = ["user_id": 123]
+        let ids = WhoopSkinTemperatureAdapter.readings(fromCyclesJSON: ["records": [stringID, noID]]).map(\.syncIdentifier)
+        XCTAssertEqual(Set(ids), ["whoop-skin-temp:c-6", "whoop-skin-temp:sleep-sleep-7"])
+    }
     func testAcceptsAlternateFieldName() {
         XCTAssertEqual(WhoopSkinTemperatureAdapter.readings(fromCyclesJSON: ["records": [record(key: "skin_temp")]]).count, 1)
     }

@@ -22,8 +22,9 @@ public enum WhoopSkinTemperatureAdapter {
     public static func readings(fromCyclesJSON json: Any) -> [SkinTemperatureReading] {
         var byCycle: [String: SkinTemperatureReading] = [:]
         for record in records(json) {
-            guard let cycle = record["cycle"] as? [String: Any], let cycleID = integerID(cycle["id"]),
+            guard let cycle = record["cycle"] as? [String: Any],
                   let recovery = record["recovery"] as? [String: Any],
+                  let cycleID = WhoopCycleKey.key(cycle: cycle, recovery: recovery),
                   recovery["state"] as? String == "complete",
                   let celsius = candidateKeys.lazy.compactMap({ number(recovery[$0]) }).first,
                   plausibleCelsius.contains(celsius),
@@ -51,10 +52,5 @@ public enum WhoopSkinTemperatureAdapter {
     private static func number(_ raw: Any?) -> Double? {
         guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return nil }
         return n.doubleValue
-    }
-    private static func integerID(_ raw: Any?) -> String? {
-        guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
-              let id = Int64(n.stringValue), id > 0 else { return nil }
-        return String(id)
     }
 }

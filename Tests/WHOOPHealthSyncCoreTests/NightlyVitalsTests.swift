@@ -63,6 +63,16 @@ final class NightlyVitalsTests: XCTestCase {
         XCTAssertTrue(reasons[4].hasPrefix("ciclo 6 ") && reasons[4].hasSuffix("sin recovery"))
         XCTAssertFalse(reasons.joined().contains("95.66"))
     }
+    func testKeysNewCyclesWithoutIntegerIDsByStringIDOrLinkedSleep() {
+        var stringID = record(id: 7)
+        stringID["cycle"] = ["id": "c-7", "user_id": 123]
+        var noID = record(id: 8)
+        noID["cycle"] = ["user_id": 123, "during": "['2026-08-14T22:00:00.000Z',)"]
+        let readings = WhoopNightlyVitalsAdapter.readings(fromCyclesJSON: ["records": [stringID, noID, record(id: 9)]])
+        XCTAssertEqual(Set(readings.filter { $0.vital == .oxygenSaturation }.map(\.syncIdentifier)),
+                       ["whoop-spo2:c-7", "whoop-spo2:sleep-sleep-8", "whoop-spo2:9"])
+        XCTAssertTrue(WhoopNightlyVitalsAdapter.skipReasons(fromCyclesJSON: ["records": [stringID, noID]]).isEmpty)
+    }
     func testFieldNamesListsNamesOnly() {
         XCTAssertEqual(WhoopNightlyVitalsAdapter.fieldNames(fromCyclesJSON: ["records": [record(sleepFields: ["score": ["x": 1]])]]),
                        ["activity_id", "during", "is_nap", "score", "score.x", "spo2_percentage", "state", "user_id"])

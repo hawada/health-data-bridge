@@ -68,8 +68,9 @@ public enum WhoopNightlyVitalsAdapter {
     public static func readings(fromCyclesJSON json: Any) -> [NightlyVitalReading] {
         var byID: [String: NightlyVitalReading] = [:]
         for record in records(json) {
-            guard let cycle = record["cycle"] as? [String: Any], let cycleID = integerID(cycle["id"]),
+            guard let cycle = record["cycle"] as? [String: Any],
                   let recovery = record["recovery"] as? [String: Any],
+                  let cycleID = WhoopCycleKey.key(cycle: cycle, recovery: recovery),
                   recovery["state"] as? String == "complete",
                   let sleep = linkedSleep(record: record, recovery: recovery),
                   let range = WhoopPayloadAdapters.timeRange(from: sleep["during"]), range.end > range.start else { continue }
@@ -100,7 +101,8 @@ public enum WhoopNightlyVitalsAdapter {
     public static func skipReasons(fromCyclesJSON json: Any) -> [String] {
         records(json).compactMap { record -> String? in
             let cycle = record["cycle"] as? [String: Any]
-            let cycleID = integerID(cycle?["id"]) ?? "?"
+            let cycleID = WhoopCycleKey.key(cycle: cycle, recovery: record["recovery"] as? [String: Any])
+                ?? "? (id=\(String(String(describing: cycle?["id"] ?? "nil").prefix(40))), claves ciclo=\((cycle?.keys).map { Array($0).sorted().joined(separator: ",") } ?? "nil"))"
             let started = WhoopPayloadAdapters.timeRange(from: cycle?["during"]).map { WhoopDateCodec.isoString($0.start) }
                 ?? (cycle?["during"] as? String) ?? "?"
             let label = "ciclo \(cycleID) (inicio \(started))"
@@ -138,9 +140,26 @@ public enum WhoopNightlyVitalsAdapter {
         guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return nil }
         return n.doubleValue
     }
-    private static func integerID(_ raw: Any?) -> String? {
-        guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
-              let id = Int64(n.stringValue), id > 0 else { return nil }
-        return String(id)
+}
+
+/// The id a cycle's nightly readings are keyed by (it ends up in each Health sample's sync identifier).
+/// WHOOP's private payload used a positive integer; from mid-December 2026 new cycles no longer carry
+/// one, so a non-empty string id is accepted as is, and failing that the id of the sleep the recovery
+/// is linked to, which is unique per night. Older cycles keep their integer ids, so nights already
+/// written keep the same identifier and are not written twice.
+public enum WhoopCycleKey {
+    public static func key(cycle: [String: Any]?, recovery: [String: Any]?) -> String? {
+        if let id = parseID(cycle?["id"]) { return id }
+        if let id = parseID(recovery?["cycle_id"]) { return id }
+        if let sleepID = recovery?["activity_id"] as? String, !sleepID.isEmpty { return "sleep-" + sleepID }
+        return nil
+    }
+    static func parseID(_ raw: Any?) -> String? {
+        if let n = raw as? NSNumber {
+            guard CFGetTypeID(n) != CFBooleanGetTypeID(), let id = Int64(n.stringValue), id > 0 else { return nil }
+            return String(id)
+        }
+        if let text = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
+        return nil
     }
 }
