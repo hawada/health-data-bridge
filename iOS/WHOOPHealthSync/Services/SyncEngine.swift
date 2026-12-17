@@ -680,6 +680,10 @@ final class SyncEngine {
             let missing = NightlyVital.allCases.filter { vital in !fetch.readings.contains { $0.vital == vital } }
             if !missing.isEmpty { message += " Campos recovery/sueño: \(fetch.fieldNames.joined(separator: ", "))." }
             recordEvent(runID: runID, level: missing.isEmpty ? "info" : "warning", category: "nightly_vitals", message: message)
+            if !fetch.skipReasons.isEmpty {
+                recordEvent(runID: runID, level: "info", category: "nightly_vitals.skipped",
+                            message: "Noches sin lectura: " + fetch.skipReasons.joined(separator: " | "))
+            }
         } catch {
             recordEvent(runID: runID, level: "warning", category: "nightly_vitals", message: "SpO2/FR/HRV no sincronizados: \(Self.message(error))")
         }

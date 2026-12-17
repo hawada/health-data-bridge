@@ -95,6 +95,35 @@ public enum WhoopNightlyVitalsAdapter {
         return Array(Set(objects.flatMap(\.keys) + nested)).sorted()
     }
 
+    /// One line per cycle that produced no nightly reading, saying which check dropped it. Lists only
+    /// states, counts, ids and field names (never health values), for the sync log.
+    public static func skipReasons(fromCyclesJSON json: Any) -> [String] {
+        records(json).compactMap { record -> String? in
+            let cycle = record["cycle"] as? [String: Any]
+            let cycleID = integerID(cycle?["id"]) ?? "?"
+            let started = WhoopPayloadAdapters.timeRange(from: cycle?["during"]).map { WhoopDateCodec.isoString($0.start) }
+                ?? (cycle?["during"] as? String) ?? "?"
+            let label = "ciclo \(cycleID) (inicio \(started))"
+            guard let recovery = record["recovery"] as? [String: Any] else { return "\(label): sin recovery" }
+            let state = recovery["state"] as? String ?? "nil"
+            guard state == "complete" else { return "\(label): recovery state=\(state)" }
+            let sleeps = record["sleeps"] as? [[String: Any]] ?? []
+            let sleepList = sleeps.map { sleep in
+                "\(sleep["activity_id"] as? String ?? "nil")(nap=\((sleep["is_nap"] as? NSNumber)?.boolValue.description ?? "nil"))"
+            }.joined(separator: ", ")
+            guard let sleep = linkedSleep(record: record, recovery: recovery) else {
+                return "\(label): recovery.activity_id=\(recovery["activity_id"] as? String ?? "nil") no enlaza un unico sueño no-siesta; sueños=[\(sleepList)]"
+            }
+            guard let range = WhoopPayloadAdapters.timeRange(from: sleep["during"]), range.end > range.start else {
+                return "\(label): sueño sin rango during valido (\(String(describing: sleep["during"] ?? "nil")))"
+            }
+            if !readings(fromCyclesJSON: ["records": [record]]).isEmpty { return nil }
+            let keys = [recovery, recovery["score"] as? [String: Any], sleep, sleep["score"] as? [String: Any]]
+                .compactMap { $0 }.flatMap(\.keys)
+            return "\(label): sin valores plausibles; campos=\(Array(Set(keys)).sorted().joined(separator: ","))"
+        }
+    }
+
     private static func records(_ json: Any) -> [[String: Any]] {
         (json as? [String: Any])?["records"] as? [[String: Any]] ?? []
     }
